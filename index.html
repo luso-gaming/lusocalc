@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tournament Point Calculator</title>
+
+
+<!-- CSS FILE -->
+<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+
+<!-- html2canvas -->
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+
+</head>
+
+<body>
+
+<div class="container">
+
+
+<!-- PAGE TITLE -->
+<header>
+
+    <h1>Tournament Point Calculator</h1>
+    <p>Professional Point Calculator System</p>
+
+        <div class="view-switch">
+            <button id="entryViewBtn" class="view-btn active">Entry</button>
+            <button id="slotViewBtn" class="view-btn">Slot List</button>
+            <button id="resultViewBtn" class="view-btn">Match Result</button>
+            <button id="settingsBtn" class="view-btn">Settings</button>
+        </div>
+</header>
+
+<!-- MODE SWITCH -->
+<section class="entry">
+<section class="mode-switch">
+    <button id="singleModeBtn" class="mode-btn active">Single Match</button>
+    <button id="doubleModeBtn" class="mode-btn">All Matches</button>
+</section>
+
+<!-- ADD TEAM -->
+<section class="add-team">
+    <h2>Add Team</h2>
+
+    <div class="add-team-form">
+        <input type="text" id="teamNameInput" placeholder="Enter Team Name">
+        <button id="addTeamBtn">Add Team</button>
+    </div>
+</section>
+
+
+
+<!-- TEAM TABLE -->
+<section class="team-data">
+    <h2>Team Match Data</h2>
+
+    <table id="teamTable">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Team Name</th>
+
+                <th data-m="1">Match 1<br>Place</th>
+                <th data-m="1">Match 1<br>Kills</th>
+
+                <th data-m="2">Match 2<br>Place</th>
+                <th data-m="2">Match 2<br>Kills</th>
+
+                <th data-m="3">Match 3<br>Place</th>
+                <th data-m="3">Match 3<br>Kills</th>
+
+                <th>Action</th>
+            </tr>
+        </thead>
+
+        <tbody id="teamTableBody"></tbody>
+    </table>
+</section>
+</section>
+
+<!-- MATCH RESULT CONTROLS -->
+<section class="match-controls">
+<div class="poster-controls hidden" id="resultControls">
+    <input type="text" id="resultLogoInput" placeholder="Enter Logo Image URL">
+    <input type="text" id="resultTitleInput" placeholder="Enter Title (MATCH RESULT)">
+    <input type="text" id="resultSubtitleInput" placeholder="Enter Subtitle (BGMI SCRIMS)">
+    <input type="text" id="resultWeekInput" placeholder="Enter Week (e.g. Week 01)">
+    <button id="applyResultBtn">Apply</button>
+</div>
+</section>
+<!-- TABS -->
+<section class="leaderboard-controls">
+    <button class="tab-btn active" data-board="match1">Match 1</button>
+    <button class="tab-btn" data-board="match2">Match 2</button>
+    <button class="tab-btn" data-board="match3">Match 3</button>
+    <button class="tab-btn" data-board="final">Final</button>
+</section>
+
+<!-- LEADERBOARDS -->
+<section class="leaderboard-section">
+
+    <!-- MATCH 1 -->
+    <div class="leaderboard" id="leaderboard-match1">
+        <h2>Match 1 Leaderboard</h2>
+
+        <div class="leaderboard-capture">
+            <div class="result-banner">
+                <img src="back1.jpg" class="result-banner-bg" id="resultBannerBg_match1">
+                <div class="result-banner-overlay"></div>
+                <img src="logo.png" class="result-banner-logo" id="resultBannerLogo_match1">
+                <div class="result-banner-content">
+                    <h1 class="result-banner-title" id="resultBannerTitle_match1">MATCH 1 RESULT</h1>
+                    <p class="result-banner-subtitle" id="resultBannerSubtitle_match1">BGMI SCRIMS</p>
+                </div>
+                <div class="result-banner-week" id="resultBannerWeek_match1"></div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>Team</th>
+                        <th>Position</th>
+                        <th>Kills</th>
+                        <th>Points</th>
+                    </tr>
+                </thead>
+                <tbody id="match1Board"></tbody>
+            </table>
+        </div>
+
+        <button class="download-btn" data-capture="leaderboard-match1">
+            Download Match 1
+        </button>
+    </div>
+
+    <!-- MATCH 2 -->
+    <div class="leaderboard hidden" id="leaderboard-match2">
+        <h2>Match 2 Leaderboard</h2>
+
+        <div class="leaderboard-capture">
+            <div class="result-banner">
+                <img src="back1.jpg" class="result-banner-bg" id="resultBannerBg_match2">
+                <div class="result-banner-overlay"></div>
+                <img src="logo.png" class="result-banner-logo" id="resultBannerLogo_match2">
+                <div class="result-banner-content">
+                    <h1 class="result-banner-title" id="resultBannerTitle_match2">MATCH 2 RESULT</h1>
+                    <p class="result-banner-subtitle" id="resultBannerSubtitle_match2">BGMI SCRIMS</p>
+                </div>
+                <div class="result-banner-week" id="resultBannerWeek_match2"></div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>Team</th>
+                        <th>Position</th>
+                        <th>Kills</th>
+                        <th>Points</th>
+                    </tr>
+                </thead>
+                <tbody id="match2Board"></tbody>
+            </table>
+        </div>
+
+        <button class="download-btn" data-capture="leaderboard-match2">
+            Download Match 2
+        </button>
+    </div>
+
+    <!-- MATCH 3 -->
+    <div class="leaderboard hidden" id="leaderboard-match3">
+        <h2>Match 3 Leaderboard</h2>
+
+        <div class="leaderboard-capture">
+            <div class="result-banner">
+                <img src="back1.jpg" class="result-banner-bg" id="resultBannerBg_match3">
+                <div class="result-banner-overlay"></div>
+                <img src="logo.png" class="result-banner-logo" id="resultBannerLogo_match3">
+                <div class="result-banner-content">
+                    <h1 class="result-banner-title" id="resultBannerTitle_match3">MATCH 3 RESULT</h1>
+                    <p class="result-banner-subtitle" id="resultBannerSubtitle_match3">BGMI SCRIMS</p>
+                </div>
+                <div class="result-banner-week" id="resultBannerWeek_match3"></div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>Team</th>
+                        <th>Position</th>
+                        <th>Kills</th>
+                        <th>Points</th>
+                    </tr>
+                </thead>
+                <tbody id="match3Board"></tbody>
+            </table>
+        </div>
+
+        <!-- ✅ FIX ADDED HERE -->
+        <button class="download-btn" data-capture="leaderboard-match3">
+            Download Match 3
+        </button>
+    </div>
+
+    <!-- FINAL -->
+    <div class="leaderboard hidden" id="leaderboard-final">
+        <h2>Final Leaderboard</h2>
+
+        <div class="leaderboard-capture" id="finalCapture">
+            <div class="result-banner">
+                <img src="back1.jpg" class="result-banner-bg" id="resultBannerBg_final">
+                <div class="result-banner-overlay"></div>
+                <img src="logo.png" class="result-banner-logo" id="resultBannerLogo_final">
+                <div class="result-banner-content">
+                    <h1 class="result-banner-title" id="resultBannerTitle_final">FINAL RESULT</h1>
+                    <p class="result-banner-subtitle" id="resultBannerSubtitle_final">BGMI SCRIMS</p>
+                </div>
+                <div class="result-banner-week" id="resultBannerWeek_final"></div>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>Team</th>
+                        <th>Total Kills</th>
+                        <th>Total Points</th>
+                    </tr>
+                </thead>
+                <tbody id="finalBoard"></tbody>
+            </table>
+        </div>
+
+        <button id="downloadBtn">Download Leaderboard</button>
+    </div>
+
+</section>
+
+<section id="slotSection" class="hidden">
+
+    <div class="poster-controls">
+
+        <input type="text" id="logoInput" placeholder="Enter Logo Image URL">
+    
+        <input type="text" id="titleInput" placeholder="Enter Title (SLOTLIST)">
+    
+        <input type="text" id="subtitleInput" placeholder="Enter Subtitle">
+    
+        <input type="text" id="weekInput" placeholder="Enter Week (e.g. Week 01)">
+    
+        <button id="applyPosterBtn">Apply</button>
+    
+    </div>
+
+    <div id="slotCapture" class="slot-poster">
+
+        <img src="BACK.jpg" class="poster-bg">
+
+        <div class="poster-overlay"></div>
+        <img src="charactor.png" class="poster-character">
+
+        <!-- TOP BAR -->
+        <div class="poster-top">
+            <img src="logo.png" class="poster-logo" id="posterLogo">
+        
+            <div class="poster-title">
+                <h1 id="posterTitle">SLOTLIST</h1>
+                <p id="posterSubtitle">BGMI SCRIMS 9-11</p>
+            </div>
+        
+            <div class="poster-week" id="posterWeek">Week 00</div>
+        </div>
+    
+        <!-- CONTENT -->
+        <div class="poster-content">
+    
+            <!-- LEFT COLUMN -->
+            <div class="slot-column" id="slotLeft"></div>
+    
+            <!-- RIGHT COLUMN -->
+            <div class="slot-column" id="slotRight"></div>
+    
+        </div>
+    
+    </div>
+
+    <button id="downloadSlotBtn">Download Slot List</button>
+
+</section>
+
+<section id="pointsConfig" class="hidden">
+  <h3>Set kills + Placement Points</h3>
+
+<div id="pointsContainer"></div>
+
+  <button onclick="savePoints()">Save Points</button>
+</section>
+
+
+</div>
+
+<!-- JS -->
+
+<script src="script.js"></script>
+
+<footer class="site-footer">
+    <div class="footer-content">
+        <p>© 2026 BGMI Tournament Leaderboard</p>
+        <p class="footer-sub">
+            Designed & Developed by <strong>Luso Esports</strong>
+        </p>
+    </div>
+</footer>
+
+</body>
+</html>
