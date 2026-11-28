@@ -5,13 +5,27 @@ let matchMode = localStorage.getItem("matchMode") || "single";
 * DATA & STORAGE
   *************************************************/
   const STORAGE_KEY = "tournamentTeams";
-  let teams = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  function loadJSON(key, fallback) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key));
+      return v ?? fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  let teams = loadJSON(STORAGE_KEY, []);
+  if (!Array.isArray(teams)) teams = [];
+  const cleanMatch = m => ({ kills: Math.max(0, Math.floor(Number(m && m.kills)) || 0), place: Math.max(0, Math.floor(Number(m && m.place)) || 0) });
+  teams = teams
+    .filter(t => t && typeof t.name === "string")
+    .map(t => ({ name: t.name, match1: cleanMatch(t.match1), match2: cleanMatch(t.match2), match3: cleanMatch(t.match3) }));
 
 /*************************************************
 
 * POINT SYSTEM
   *************************************************/
-let placementPointsData = JSON.parse(localStorage.getItem("placementPointsData")) || {
+let placementPointsData = loadJSON("placementPointsData", null) || {
   kill: 1, // ✅ default kill point
   placement: {
     1: 10,
@@ -47,7 +61,8 @@ function savePoints() {
   };
 
   localStorage.setItem("placementPointsData", JSON.stringify(placementPointsData));
-  alert("Points system updated!");
+  renderLeaderboards();
+  toast("Points system updated", "success");
 }
 
 // Use dynamic points
@@ -136,6 +151,11 @@ final:  document.getElementById("leaderboard-final")
 
    leaderboards.match2.classList.add("hidden");
    leaderboards.match3.classList.add("hidden");
+
+   const activeTab = document.querySelector(".tab-btn.active");
+   if (activeTab && ["match2", "match3"].includes(activeTab.dataset.board)) {
+     document.querySelector('[data-board="match1"]').click();
+   }
   
 
   } else {
@@ -191,7 +211,8 @@ th.style.display = (matchMode === "single") ? "none" : "";
   addTeamBtn.onclick = () => {
   const name = teamNameInput.value.trim();
 
-  if (!name) return alert("Enter team name");
+  const nameErr = nameError(name);
+  if (nameErr) { toast(nameErr, "error"); teamNameInput.focus(); return; }
 
   teams.push({
   name,
@@ -211,6 +232,7 @@ th.style.display = (matchMode === "single") ? "none" : "";
   function saveAndRender() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(teams));
   renderTeamTable();
+  renderStats();
   renderLeaderboards();
   applyMatchMode();
   }
@@ -228,16 +250,16 @@ th.style.display = (matchMode === "single") ? "none" : "";
   
    row.innerHTML = `
        <td>${index + 1}</td>
-       <td>${team.name}</td>
+       <td>${escapeHtml(team.name)}</td>
 
-       <td><input type="number" min="0" value="${team.match1.place}" data-i="${index}" data-m="1" data-f="place"></td>
-       <td><input type="number" min="0" value="${team.match1.kills}" data-i="${index}" data-m="1" data-f="kills"></td>
+       <td data-label="M1 Place"><input type="number" min="0" value="${team.match1.place}" data-i="${index}" data-m="1" data-f="place"></td>
+       <td data-label="M1 Kills"><input type="number" min="0" value="${team.match1.kills}" data-i="${index}" data-m="1" data-f="kills"></td>
 
-       <td><input type="number" min="0" value="${team.match2.place}" data-i="${index}" data-m="2" data-f="place"></td>
-       <td><input type="number" min="0" value="${team.match2.kills}" data-i="${index}" data-m="2" data-f="kills"></td>
+       <td data-label="M2 Place"><input type="number" min="0" value="${team.match2.place}" data-i="${index}" data-m="2" data-f="place"></td>
+       <td data-label="M2 Kills"><input type="number" min="0" value="${team.match2.kills}" data-i="${index}" data-m="2" data-f="kills"></td>
 
-       <td><input type="number" min="0" value="${team.match3.place}" data-i="${index}" data-m="3" data-f="place"></td>
-       <td><input type="number" min="0" value="${team.match3.kills}" data-i="${index}" data-m="3" data-f="kills"></td>
+       <td data-label="M3 Place"><input type="number" min="0" value="${team.match3.place}" data-i="${index}" data-m="3" data-f="place"></td>
+       <td data-label="M3 Kills"><input type="number" min="0" value="${team.match3.kills}" data-i="${index}" data-m="3" data-f="kills"></td>
 
        <td>
          <button onclick="editTeam(${index})">Edit</button>
@@ -251,6 +273,7 @@ th.style.display = (matchMode === "single") ? "none" : "";
   });
 
   attachInputListeners();
+  validatePlaces();
   }
 
 function attachInputListeners() {
@@ -261,8 +284,11 @@ const m = e.target.dataset.m;
 const f = e.target.dataset.f;
 
 
-        teams[i][`match${m}`][f] = Number(e.target.value);
-        saveAndRender();
+        teams[i][`match${m}`][f] = Math.max(0, Math.floor(Number(e.target.value)) || 0);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(teams));
+        renderLeaderboards();
+        validatePlaces();
+        renderStats();
     };
 });
 
@@ -273,27 +299,26 @@ const f = e.target.dataset.f;
 
 * DELETE TEAM
   *************************************************/
-  function deleteTeam(index) {
-    if (!confirm("Delete this team?")) return;
+  async function deleteTeam(index) {
+    if (!(await uiConfirm(`Delete "${teams[index].name}"? The team and all its results will be removed.`, { title: "Delete team", okText: "Delete", danger: true }))) return;
     teams.splice(index, 1);
     saveAndRender();
   }
 
 
-  function editTeam(index) {
-    const newName = prompt("Edit team name:", teams[index].name);
-  
-    if (newName === null) return; // user pressed cancel
-  
-    const trimmedName = newName.trim();
-  
-    if (!trimmedName) {
-      alert("Team name cannot be empty");
-      return;
-    }
-  
-    teams[index].name = trimmedName;
+  async function editTeam(index) {
+    const current = teams[index].name;
+    const newName = await openModal({
+      title: "Edit team name",
+      input: true,
+      value: current,
+      okText: "Save",
+      validate: v => nameError(v, index)
+    });
+    if (newName === null || newName === current) return;
+    teams[index].name = newName;
     saveAndRender();
+    toast("Team renamed", "success");
   }
 
 /*************************************************
@@ -307,85 +332,102 @@ const f = e.target.dataset.f;
   renderFinalLeaderboard();
   }
 
-function renderMatchLeaderboard(matchNo, tbody) {
-tbody.innerHTML = "";
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 
+// A team named "--" is an empty / management slot: it never appears on leaderboards
+function isEmptySlot(team) {
+  return String(team.name).trim() === "--";
+}
 
-const sorted = teams.map(team => {
-    const match = team[`match${matchNo}`];
-    return {
-        name: team.name,
-        place: match.place,
-        kills: match.kills,
-        points: calculatePoints(match.kills, match.place)
-    };
-}).sort((a, b) => b.points - a.points);
-
-const badges = [
+const RANK_BADGES = [
     { icon: `<svg width="22" height="22" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg"><circle cx="19" cy="19" r="17" fill="#1a1200" stroke="#f5c518" stroke-width="1.5"/><path d="M9 24 L12 14 L19 20 L26 14 L29 24 Z" fill="#f5c518"/><rect x="9" y="24" width="20" height="4" rx="1" fill="#f5c518"/><circle cx="9" cy="14" r="2" fill="#f5c518"/><circle cx="19" cy="11" r="2" fill="#f5c518"/><circle cx="29" cy="14" r="2" fill="#f5c518"/></svg>`, color: "#f5c518" },
     { icon: `<svg width="22" height="22" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg"><circle cx="19" cy="19" r="17" fill="#141418" stroke="#9ea3b0" stroke-width="1.5"/><path d="M11 22 L19 10 L27 22 Z" fill="none" stroke="#9ea3b0" stroke-width="1.5"/><circle cx="19" cy="10" r="2.5" fill="#9ea3b0"/><circle cx="11" cy="22" r="2.5" fill="#9ea3b0"/><circle cx="27" cy="22" r="2.5" fill="#9ea3b0"/></svg>`, color: "#c0c0c0" },
     { icon: `<svg width="22" height="22" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg"><circle cx="19" cy="19" r="17" fill="#1a0e00" stroke="#cd7f32" stroke-width="1.5"/><path d="M12 26 L12 16 L16 20 L19 12 L22 20 L26 16 L26 26 Z" fill="#cd7f32"/><rect x="12" y="26" width="14" height="3" rx="1" fill="#cd7f32"/></svg>`, color: "#cd7f32" }
 ];
 
-sorted.forEach((team, index) => {
-    const rankCell = index < 3
-        ? `<td style="text-align:center"><div style="display:inline-flex;align-items:center;gap:6px;">${badges[index].icon}<span style="font-weight:700;color:${badges[index].color};font-size:15px;">${index + 1}</span></div></td>`
-        : `<td>${index + 1}</td>`;
-    tbody.innerHTML += `
-        <tr>
-            ${rankCell}
-            <td>${team.name}</td>
-            <td>${team.place || "-"}</td>
-            <td>${team.kills}</td>
-            <td>${team.points}</td>
-        </tr>
-    `;
-});
-
-
+function rankCellHTML(index) {
+  if (index < 3) {
+    const b = RANK_BADGES[index];
+    return `<td style="text-align:center"><div style="display:inline-flex;align-items:center;gap:6px;">${b.icon}<span style="font-weight:700;color:${b.color};font-size:15px;">${index + 1}</span></div></td>`;
+  }
+  return `<td>${index + 1}</td>`;
 }
 
-/*************************************************
-
-* FINAL LEADERBOARD (ALL 3 MATCHES)
-  *************************************************/
-  function renderFinalLeaderboard() {
-  finalBoard.innerHTML = "";
-
-  const combined = teams.map(team => {
-  const totalKills =
-  team.match1.kills +
-  team.match2.kills +
-  team.match3.kills;
-
-  
-   const totalPoints =
-       calculatePoints(team.match1.kills, team.match1.place) +
-       calculatePoints(team.match2.kills, team.match2.place) +
-       calculatePoints(team.match3.kills, team.match3.place);
-
-   return {
-       name: team.name,
-       kills: totalKills,
-       points: totalPoints
-   };
-  
-
-  }).sort((a, b) => b.points - a.points);
-
-  const finalBadges = [
-    { icon: `<svg width="22" height="22" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg"><circle cx="19" cy="19" r="17" fill="#1a1200" stroke="#f5c518" stroke-width="1.5"/><path d="M9 24 L12 14 L19 20 L26 14 L29 24 Z" fill="#f5c518"/><rect x="9" y="24" width="20" height="4" rx="1" fill="#f5c518"/><circle cx="9" cy="14" r="2" fill="#f5c518"/><circle cx="19" cy="11" r="2" fill="#f5c518"/><circle cx="29" cy="14" r="2" fill="#f5c518"/></svg>`, color: "#f5c518" },
-    { icon: `<svg width="22" height="22" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg"><circle cx="19" cy="19" r="17" fill="#141418" stroke="#9ea3b0" stroke-width="1.5"/><path d="M11 22 L19 10 L27 22 Z" fill="none" stroke="#9ea3b0" stroke-width="1.5"/><circle cx="19" cy="10" r="2.5" fill="#9ea3b0"/><circle cx="11" cy="22" r="2.5" fill="#9ea3b0"/><circle cx="27" cy="22" r="2.5" fill="#9ea3b0"/></svg>`, color: "#c0c0c0" },
-    { icon: `<svg width="22" height="22" viewBox="0 0 38 38" xmlns="http://www.w3.org/2000/svg"><circle cx="19" cy="19" r="17" fill="#1a0e00" stroke="#cd7f32" stroke-width="1.5"/><path d="M12 26 L12 16 L16 20 L19 12 L22 20 L26 16 L26 26 Z" fill="#cd7f32"/><rect x="12" y="26" width="14" height="3" rx="1" fill="#cd7f32"/></svg>`, color: "#cd7f32" }
-  ];
-
-  combined.forEach((team, index) => {
-    const rankCell = index < 3
-        ? `<td style="text-align:center"><div style="display:inline-flex;align-items:center;gap:6px;">${finalBadges[index].icon}<span style="font-weight:700;color:${finalBadges[index].color};font-size:15px;">${index + 1}</span></div></td>`
-        : `<td>${index + 1}</td>`;
-    finalBoard.innerHTML += `<tr>${rankCell}<td>${team.name}</td><td>${team.kills}</td><td>${team.points}</td></tr>`;
-  });
+// Tie-break: points -> kills -> better (lower) placement -> entry order.
+// A placement of 0 means "not entered", so it ranks below any real placement.
+function sortEntries(a, b) {
+  if (b.points !== a.points) return b.points - a.points;
+  if (b.kills !== a.kills) return b.kills - a.kills;
+  if (a.place !== b.place) {
+    const ap = a.place > 0 ? a.place : Infinity;
+    const bp = b.place > 0 ? b.place : Infinity;
+    return ap - bp;
   }
+  return a.order - b.order;
+}
+
+function renderMatchLeaderboard(matchNo, tbody) {
+  const rows = teams
+    .map((team, order) => ({ team, order }))
+    .filter(({ team }) => !isEmptySlot(team))
+    .map(({ team, order }) => {
+      const m = team[`match${matchNo}`];
+      return { name: team.name, place: m.place, kills: m.kills, points: calculatePoints(m.kills, m.place), order };
+    })
+    .sort(sortEntries);
+
+  tbody.innerHTML = rows.map((t, i) => `
+    <tr>
+      ${rankCellHTML(i)}
+      <td>${escapeHtml(t.name)}</td>
+      <td>${t.place || "-"}</td>
+      <td>${t.kills}</td>
+      <td>${t.points}</td>
+    </tr>`).join("");
+}
+
+function renderFinalLeaderboard() {
+  const rows = teams
+    .map((team, order) => ({ team, order }))
+    .filter(({ team }) => !isEmptySlot(team))
+    .map(({ team, order }) => ({
+      name: team.name,
+      kills: team.match1.kills + team.match2.kills + team.match3.kills,
+      points:
+        calculatePoints(team.match1.kills, team.match1.place) +
+        calculatePoints(team.match2.kills, team.match2.place) +
+        calculatePoints(team.match3.kills, team.match3.place),
+      order
+    }))
+    .sort(sortEntries);
+
+  finalBoard.innerHTML = rows.map((t, i) =>
+    `<tr>${rankCellHTML(i)}<td>${escapeHtml(t.name)}</td><td>${t.kills}</td><td>${t.points}</td></tr>`
+  ).join("");
+}
+
+// Highlights duplicate placements and placements bigger than the number of slots
+function validatePlaces() {
+  const limit = teams.length;
+  [1, 2, 3].forEach(m => {
+    const seen = {};
+    teams.forEach(t => {
+      if (isEmptySlot(t)) return;
+      const p = t[`match${m}`].place;
+      if (p > 0) seen[p] = (seen[p] || 0) + 1;
+    });
+    document.querySelectorAll(`#teamTableBody input[data-m="${m}"][data-f="place"]`).forEach(inp => {
+      const t = teams[Number(inp.dataset.i)];
+      const p = t[`match${m}`].place;
+      const tooHigh = p > limit;
+      const dup = !isEmptySlot(t) && p > 0 && seen[p] > 1;
+      inp.classList.toggle("invalid", tooHigh || dup);
+      inp.title = tooHigh ? "Placement is higher than the number of slots" : dup ? "Another team has this placement in this match" : "";
+    });
+  });
+}
 
 /*************************************************
 
@@ -415,12 +457,11 @@ document.querySelectorAll(".download-btn").forEach(btn => {
       `#${leaderboardId} .leaderboard-capture`
     );
 
-    if (!leaderboard) return alert("Leaderboard not found!");
+    if (!leaderboard) return toast("Leaderboard not found!");
 
     html2canvas(leaderboard, {
       scale: 2,
       useCORS: true,
-      allowTaint: true,
       backgroundColor: "#0a0a0a"
     }).then(canvas => {
       const link = document.createElement("a");
@@ -442,14 +483,13 @@ if (downloadBtn) {
     const capture = document.getElementById("finalCapture");
 
     if (!capture) {
-      alert("Final leaderboard not found!");
+      toast("Final leaderboard not found!");
       return;
     }
 
     html2canvas(capture, {
       scale: 2,
       useCORS: true,
-      allowTaint: true,
       backgroundColor: "#0a0a0a"
     }).then(canvas => {
       const link = document.createElement("a");
@@ -580,7 +620,7 @@ function renderSlots() {
                     </svg>
                 </div>
 
-                <div class="slot-name">${team.name}</div>
+                <div class="slot-name">${escapeHtml(team.name)}</div>
 
             </div>
         `;
@@ -600,7 +640,7 @@ if (downloadSlotBtn) {
         const capture = document.getElementById("slotCapture");
 
         if (!capture) {
-            alert("Slot list not found!");
+            toast("Slot list not found!");
             return;
         }
 
@@ -685,3 +725,122 @@ document.getElementById("applyResultBtn").addEventListener("click", () => {
 
   saveAndRender();
   applyMatchMode();
+
+/*************************************************
+ * REMOVE POINTS FROM ALL TEAMS
+ *************************************************/
+const resetPointsBtn = document.getElementById("resetPointsBtn");
+const resetScope = document.getElementById("resetScope");
+
+resetPointsBtn.addEventListener("click", async () => {
+  if (teams.length === 0) return toast("No teams to reset.");
+
+  const scope = resetScope.value;
+  const label = scope === "all" ? "ALL matches" : resetScope.options[resetScope.selectedIndex].text;
+
+  if (!(await uiConfirm("Remove points (place + kills) from every team for " + label + "?\nTeam names and slots will stay.", { title: "Remove points", okText: "Remove points", danger: true }))) return;
+
+  const keys = scope === "all" ? ["match1", "match2", "match3"] : [scope];
+
+  teams.forEach(team => {
+    keys.forEach(k => { team[k] = { kills: 0, place: 0 }; });
+  });
+
+  saveAndRender();
+  toast("Points removed from all teams", "success");
+});
+
+
+/*************************************************
+ * IN-PAGE DIALOGS, TOASTS & NAME RULES
+ *************************************************/
+function nameKey(n) { return String(n).trim().toLowerCase().replace(/\s+/g, " "); }
+
+// Team names must be unique (case/spacing ignored). "--" empty slots may repeat.
+function nameError(name, ignoreIndex = -1) {
+  const n = String(name).trim();
+  if (!n) return "Team name cannot be empty.";
+  if (n === "--") return "";
+  const dup = teams.some((t, i) => i !== ignoreIndex && !isEmptySlot(t) && nameKey(t.name) === nameKey(n));
+  return dup ? `A team named "${n}" already exists.` : "";
+}
+
+function toast(message, type = "info") {
+  let box = document.getElementById("toastBox");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "toastBox";
+    box.setAttribute("aria-live", "polite");
+    document.body.appendChild(box);
+  }
+  const el = document.createElement("div");
+  el.className = "toast " + type;
+  el.textContent = message;
+  box.appendChild(el);
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, 3200);
+}
+
+function openModal(opts) {
+  return new Promise(resolve => {
+    const prev = document.activeElement;
+    const ov = document.createElement("div");
+    ov.className = "modal-overlay";
+    ov.innerHTML = `
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <h3 id="modalTitle">${escapeHtml(opts.title || "")}</h3>
+        ${opts.message ? `<p class="modal-msg">${escapeHtml(opts.message)}</p>` : ""}
+        ${opts.input ? `<input type="text" class="modal-input" maxlength="60" value="${escapeHtml(opts.value || "")}"><div class="modal-error" role="alert"></div>` : ""}
+        <div class="modal-actions">
+          <button type="button" class="modal-cancel">${opts.cancelText || "Cancel"}</button>
+          <button type="button" class="modal-ok${opts.danger ? " danger" : ""}">${opts.okText || "OK"}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+
+    const input = ov.querySelector(".modal-input");
+    const err = ov.querySelector(".modal-error");
+    const ok = ov.querySelector(".modal-ok");
+    const cancel = ov.querySelector(".modal-cancel");
+
+    const close = value => {
+      document.removeEventListener("keydown", onKey);
+      ov.remove();
+      if (prev && prev.focus) prev.focus();
+      resolve(value);
+    };
+    const submit = () => {
+      if (!input) return close(true);
+      const v = input.value.trim();
+      const e = opts.validate ? opts.validate(v) : "";
+      if (e) { err.textContent = e; input.classList.add("invalid"); input.focus(); return; }
+      close(v);
+    };
+    const onKey = e => {
+      if (e.key === "Escape") close(input ? null : false);
+      else if (e.key === "Enter" && document.activeElement !== cancel) { e.preventDefault(); submit(); }
+    };
+
+    document.addEventListener("keydown", onKey);
+    ok.addEventListener("click", submit);
+    cancel.addEventListener("click", () => close(input ? null : false));
+    ov.addEventListener("mousedown", e => { if (e.target === ov) close(input ? null : false); });
+    if (input) { input.addEventListener("input", () => { err.textContent = ""; input.classList.remove("invalid"); }); input.focus(); input.select(); }
+    else ok.focus();
+  });
+}
+
+function uiConfirm(message, o = {}) {
+  return openModal({ title: o.title || "Please confirm", message, okText: o.okText, danger: o.danger });
+}
+
+function renderStats() {
+  const live = teams.filter(t => !isEmptySlot(t));
+  const done = live.filter(t => [1, 2, 3].some(m => t[`match${m}`].place > 0)).length;
+  const box = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
+  document.getElementById("statsBar").innerHTML =
+    box(teams.length, "Total slots") + box(live.length, "Teams playing") + box(done + "/" + live.length, "Results in");
+}
+renderStats();
+
+// Start on the Entry view (hides leaderboards until Match Result is opened)
+entryBtn.onclick();
